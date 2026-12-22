@@ -435,3 +435,29 @@ index 8bb0896..ba47dae 100644
  	d = devm_kzalloc(&client->dev, sizeof(*d), GFP_KERNEL);
  	if (!d)
  		return -ENOMEM;
+
+        int ret;
+ 
+-	if (r->wr != SEND)
++	if (r->wr != SEND && r->cmd != 0x21)
+ 		return -EOPNOTSUPP;
+ 	if (!capable(CAP_SYS_RAWIO))
+ 		return -EPERM;
+@@ -192,6 +192,17 @@
+ 	ret = kstrtouint(buf, 16, &v);
+ 	if (ret)
+ 		return ret;
++	if (r->cmd == 0x21) {	/* VOUT_COMMAND: code window per VOUT_SCALE_LOOP */
++		static const u16 win[16][2] = { [8] = { 359, 922 }, [4] = { 512, 1844 },
++						[2] = { 1434, 3687 }, [1] = { 2868, 5632 } };
++		mutex_lock(&d->lock);
++		ret = i2c_smbus_read_word_data(d->client, 0x29);
++		if (ret >= 0)
++			ret = (!win[ret & 15][1] || v < win[ret & 15][0] || v > win[ret & 15][1]) ?
++			      -ERANGE : i2c_smbus_write_word_data(d->client, 0x21, v);
++		mutex_unlock(&d->lock);
++		return ret < 0 ? ret : count;
++	}
+ 	if (v != 1)
+ 		return -ERANGE;
+ 
